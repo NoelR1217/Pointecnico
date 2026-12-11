@@ -15,6 +15,7 @@ from .views import (
     TicketBulkDeleteView,
 )
 from .api_views import TicketViewSet, CategoriaViewSet
+from .api_docs import OpenAPISchemaAPIView, SwaggerUIView
 
 app_name = 'tickets'
 
@@ -46,7 +47,9 @@ urlpatterns = [
     path('gestor/tickets/<int:pk>/eliminar/', TicketDeleteView.as_view(), name='ticket_delete'),
     path('gestor/tickets/eliminar-lote/', TicketBulkDeleteView.as_view(), name='ticket_bulk_delete'),
 
-    # 6. Django REST Framework API Endpoints
+    # 6. Django REST Framework API Endpoints y Documentación OpenAPI / Swagger
+    path('api/schema/', OpenAPISchemaAPIView.as_view(), name='api_schema'),
+    path('api/docs/', SwaggerUIView.as_view(), name='api_docs'),
     path('api/', include(api_router.urls)),
 ]
 

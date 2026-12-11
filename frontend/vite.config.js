@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Configuración de Vite.js con Proxy hacia Django Backend
+// Configuración de Vite.js con Proxy Reverso hacia Django REST Framework
+const backendTarget = process.env.VITE_BACKEND_URL || 'http://backend:8000'
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -13,12 +15,17 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: process.env.VITE_BACKEND_URL || 'http://backend:8000',
+        target: backendTarget,
+        changeOrigin: true,
+        secure: false,
+      },
+      '/accounts/api': {
+        target: backendTarget,
         changeOrigin: true,
         secure: false,
       },
       '/static': {
-        target: process.env.VITE_BACKEND_URL || 'http://backend:8000',
+        target: backendTarget,
         changeOrigin: true,
       },
     },
