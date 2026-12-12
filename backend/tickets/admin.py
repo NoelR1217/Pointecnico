@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Categoria, Ticket, Comentario
+from .models import Categoria, Ticket, Comentario, CitaTecnica
 
 
 class ComentarioInline(admin.TabularInline):
@@ -158,4 +158,15 @@ class ComentarioAdmin(admin.ModelAdmin):
         return format_html(
             '<span style="background-color: #e9ecef; color: #495057; padding: 2px 6px; border-radius: 3px; font-size: 0.75rem;">Público</span>'
         )
+
+
+@admin.register(CitaTecnica)
+class CitaTecnicaAdmin(admin.ModelAdmin):
+    """
+    Administración de Citas Técnicas a Domicilio.
+    """
+    list_display = ('id', 'ticket', 'tecnico', 'fecha_visita', 'hora_visita', 'estado', 'direccion')
+    list_filter = ('estado', 'fecha_visita', 'tecnico')
+    search_fields = ('ticket__titulo', 'direccion', 'notas', 'tecnico__username')
+    ordering = ('-fecha_visita', '-hora_visita')
 

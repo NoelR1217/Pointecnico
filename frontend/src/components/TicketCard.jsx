@@ -117,6 +117,28 @@ export default function TicketCard({
           </div>
         </div>
 
+        {ticket.citas?.some((c) => !['CANCELADA', 'COMPLETADA'].includes(c.estado)) && (
+          <div
+            className="mb-3 px-3 py-2 rounded-3 d-flex align-items-center justify-content-between"
+            style={{
+              background: 'rgba(16,185,129,0.1)',
+              border: '1px solid rgba(16,185,129,0.35)',
+              fontSize: '0.78rem',
+              color: '#6ee7b7',
+              fontWeight: 700,
+            }}
+          >
+            <span>
+              <i className="bi bi-house-check-fill me-2"></i>
+              Visita programada:{' '}
+              {ticket.citas.find((c) => !['CANCELADA', 'COMPLETADA'].includes(c.estado))?.fecha_visita}
+            </span>
+            <span style={{ color: '#a7f3d0' }}>
+              {ticket.citas.find((c) => !['CANCELADA', 'COMPLETADA'].includes(c.estado))?.estado_display}
+            </span>
+          </div>
+        )}
+
         {/* Botones de acción según RBAC */}
         <div
           style={{
@@ -137,8 +159,8 @@ export default function TicketCard({
             }}
             onClick={() => onOpenDetail(ticket)}
           >
-            <i className="bi bi-eye-fill"></i>
-            <span>Detalle / Chat</span>
+            <i className="bi bi-chat-dots-fill"></i>
+            <span>Chat / Cita</span>
           </button>
 
           {isGestorOrAdmin && !ticket.tecnico_asignado && (

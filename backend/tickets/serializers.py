@@ -1,5 +1,6 @@
+from django.utils import timezone
 from rest_framework import serializers
-from .models import Ticket, Categoria, Comentario
+from .models import Ticket, Categoria, Comentario, CitaTecnica
 from accounts.models import CustomUser
 
 
@@ -26,6 +27,43 @@ class ComentarioSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'autor', 'timestamp']
 
 
+class CitaTecnicaSerializer(serializers.ModelSerializer):
+    tecnico_detalle = UserSerializer(source='tecnico', read_only=True)
+    solicitada_por_detalle = UserSerializer(source='solicitada_por', read_only=True)
+    estado_display = serializers.CharField(source='get_estado_display', read_only=True)
+
+    class Meta:
+        model = CitaTecnica
+        fields = [
+            'id',
+            'ticket',
+            'tecnico',
+            'tecnico_detalle',
+            'solicitada_por',
+            'solicitada_por_detalle',
+            'fecha_visita',
+            'hora_visita',
+            'direccion',
+            'telefono_contacto',
+            'notas',
+            'estado',
+            'estado_display',
+            'fecha_creacion',
+        ]
+        read_only_fields = ['id', 'ticket', 'solicitada_por', 'fecha_creacion']
+
+    def validate_fecha_visita(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError("La fecha de la visita técnica no puede estar en el pasado.")
+        return value
+
+    def validate_direccion(self, value):
+        cleaned = (value or '').strip()
+        if len(cleaned) < 5:
+            raise serializers.ValidationError("Por favor ingresa una dirección de domicilio detallada.")
+        return cleaned
+
+
 class TicketSerializer(serializers.ModelSerializer):
     usuario_creador = UserSerializer(read_only=True)
     tecnico_asignado = UserSerializer(read_only=True)
@@ -38,6 +76,7 @@ class TicketSerializer(serializers.ModelSerializer):
     )
     categoria_detalle = CategoriaSerializer(source='categoria', read_only=True)
     comentarios = serializers.SerializerMethodField()
+    citas = CitaTecnicaSerializer(many=True, read_only=True)
     estado_display = serializers.CharField(source='get_estado_display', read_only=True)
     prioridad_display = serializers.CharField(source='get_prioridad_display', read_only=True)
 
@@ -59,6 +98,7 @@ class TicketSerializer(serializers.ModelSerializer):
             'categoria',
             'categoria_detalle',
             'comentarios',
+            'citas',
         ]
         read_only_fields = ['id', 'fecha_creacion', 'fecha_actualizacion', 'usuario_creador']
 
@@ -69,4 +109,3 @@ class TicketSerializer(serializers.ModelSerializer):
         else:
             comentarios = obj.comentarios.filter(es_interno=False)
         return ComentarioSerializer(comentarios, many=True).data
-

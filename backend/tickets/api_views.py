@@ -2,8 +2,8 @@ from django.db.models import Q
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from .models import Ticket, Categoria, Comentario
-from .serializers import TicketSerializer, CategoriaSerializer, ComentarioSerializer
+from .models import Ticket, Categoria, Comentario, CitaTecnica
+from .serializers import TicketSerializer, CategoriaSerializer, ComentarioSerializer, CitaTecnicaSerializer
 from accounts.models import CustomUser
 
 
@@ -73,7 +73,11 @@ class TicketViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = Ticket.objects.select_related('categoria', 'usuario_creador', 'tecnico_asignado')
+        qs = Ticket.objects.select_related(
+            'categoria', 'usuario_creador', 'tecnico_asignado'
+        ).prefetch_related(
+            'comentarios__autor', 'citas__tecnico', 'citas__solicitada_por'
+        )
 
         if not (user.is_gestor or user.is_admin_rol):
             qs = qs.filter(usuario_creador=user)
@@ -224,3 +228,108 @@ class TicketViewSet(viewsets.ModelViewSet):
             es_interno=es_interno
         )
         return Response(ComentarioSerializer(comentario).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def agendar_cita(self, request, pk=None):
+        """
+        Agenda una visita técnica a domicilio cuando el ticket no puede resolverse en línea.
+        - Gestor / Admin: la cita queda CONFIRMADA de inmediato y puede elegir técnico.
+        - Usuario (propietario): solicita la cita en estado PENDIENTE indicando su domicilio.
+        """
+        ticket = self.get_object()
+        user = request.user
+        es_gestor = user.is_gestor or user.is_admin_rol
+
+        serializer = CitaTecnicaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        tecnico = serializer.validated_data.get('tecnico')
+        if not es_gestor:
+            tecnico = ticket.tecnico_asignado
+        elif not tecnico:
+            tecnico = ticket.tecnico_asignado or user
+
+        # Si aún no tenía técnico asignado en el ticket y se asignó uno en la cita, vincularlo
+        if tecnico and not ticket.tecnico_asignado:
+            ticket.tecnico_asignado = tecnico
+        if ticket.estado == Ticket.Estado.ABIERTO:
+            ticket.estado = Ticket.Estado.EN_PROCESO
+        ticket.save()
+
+        estado_inicial = CitaTecnica.EstadoCita.CONFIRMADA if es_gestor else CitaTecnica.EstadoCita.PENDIENTE
+        cita = serializer.save(
+            ticket=ticket,
+            tecnico=tecnico,
+            solicitada_por=user,
+            estado=estado_inicial
+        )
+
+        tecnico_nombre = (tecnico.get_full_name() or tecnico.username) if tecnico else "Por asignar"
+        Comentario.objects.create(
+            ticket=ticket,
+            autor=user,
+            mensaje=(
+                f"🏠 Cita técnica a domicilio {'agendada' if es_gestor else 'solicitada'} para el "
+                f"{cita.fecha_visita.strftime('%d/%m/%Y')} a las {cita.hora_visita.strftime('%H:%M')}.\n"
+                f"📍 Dirección: {cita.direccion}\n"
+                f"🔧 Técnico: {tecnico_nombre} | Estado: {cita.get_estado_display()}"
+                + (f"\n📝 Notas: {cita.notas}" if cita.notas else "")
+            ),
+            es_interno=False
+        )
+        ticket = self.get_queryset().get(pk=ticket.pk)
+        return Response(TicketSerializer(ticket, context={'request': request}).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def actualizar_cita(self, request, pk=None):
+        """
+        Actualiza el estado de una cita técnica a domicilio (Confirmada, En Camino, Completada o Cancelada).
+        """
+        ticket = self.get_object()
+        user = request.user
+        es_gestor = user.is_gestor or user.is_admin_rol
+
+        cita_id = request.data.get('cita_id')
+        nuevo_estado = request.data.get('estado')
+        if not cita_id or nuevo_estado not in dict(CitaTecnica.EstadoCita.choices):
+            return Response({'error': 'Debe indicar cita_id y un estado de cita válido.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            cita = ticket.citas.get(id=cita_id)
+        except CitaTecnica.DoesNotExist:
+            return Response({'error': 'Cita no encontrada en este ticket.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not es_gestor and nuevo_estado != CitaTecnica.EstadoCita.CANCELADA:
+            return Response(
+                {'error': 'Solo los Gestores Técnicos o Administradores pueden confirmar o completar una visita.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        cita.estado = nuevo_estado
+        if es_gestor and not cita.tecnico:
+            cita.tecnico = user
+        cita.save()
+
+        Comentario.objects.create(
+            ticket=ticket,
+            autor=user,
+            mensaje=f"📅 Visita técnica #{cita.id} ({cita.fecha_visita.strftime('%d/%m/%Y')}) actualizada a: {cita.get_estado_display()}.",
+            es_interno=False
+        )
+        ticket = self.get_queryset().get(pk=ticket.pk)
+        return Response(TicketSerializer(ticket, context={'request': request}).data)
+
+
+class CitaTecnicaViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    API REST para consultar la agenda de Citas Técnicas a Domicilio según rol RBAC.
+    """
+    serializer_class = CitaTecnicaSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = CitaTecnica.objects.select_related('ticket', 'tecnico', 'solicitada_por')
+        if user.is_gestor or user.is_admin_rol:
+            return qs
+        return qs.filter(ticket__usuario_creador=user)

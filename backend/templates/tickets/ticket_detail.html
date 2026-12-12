@@ -216,6 +216,107 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Visitas Técnicas a Domicilio -->
+            <div class="detail-card">
+                <div class="detail-card-header">
+                    <span><i class="bi bi-house-gear-fill me-2" style="color: var(--pt-red);"></i>Citas de Visita Técnica a Domicilio</span>
+                </div>
+                <div class="detail-card-body">
+                    {% if citas %}
+                        {% for cita in citas %}
+                            <div class="comment-item mb-3" style="border-left: 3px solid #10b981;">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <strong class="text-white">
+                                        <i class="bi bi-calendar-event text-danger me-1"></i>
+                                        {{ cita.fecha_visita|date:"d/m/Y" }} - {{ cita.hora_visita|time:"H:i" }}
+                                    </strong>
+                                    <span class="badge bg-secondary">{{ cita.get_estado_display }}</span>
+                                </div>
+                                <div class="small text-light mb-1"><strong>Dirección:</strong> {{ cita.direccion }}</div>
+                                {% if cita.telefono_contacto %}
+                                    <div class="small text-light mb-1"><strong>Teléfono:</strong> {{ cita.telefono_contacto }}</div>
+                                {% endif %}
+                                <div class="small text-light mb-1">
+                                    <strong>Técnico:</strong> {{ cita.tecnico.get_full_name|default:cita.tecnico.username|default:"Por confirmar" }}
+                                </div>
+                                {% if cita.notas %}
+                                    <div class="small text-secondary"><strong>Indicaciones:</strong> {{ cita.notas }}</div>
+                                {% endif %}
+                                <div class="d-flex flex-wrap gap-2 mt-2">
+                                    {% if es_gestor_o_admin %}
+                                        {% for val, lbl in cita.EstadoCita.choices %}
+                                            {% if val != cita.estado %}
+                                                <form method="post" action="{% url 'tickets:cita_update_estado' ticket.pk cita.id %}" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="estado" value="{{ val }}">
+                                                    <button type="submit" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size: 0.72rem;">{{ lbl }}</button>
+                                                </form>
+                                            {% endif %}
+                                        {% endfor %}
+                                    {% elif cita.estado != 'CANCELADA' and cita.estado != 'COMPLETADA' %}
+                                        <form method="post" action="{% url 'tickets:cita_update_estado' ticket.pk cita.id %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="estado" value="CANCELADA">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.72rem;">Cancelar Cita</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+
+                    <h6 class="text-white fw-bold mb-3" style="font-size: 0.88rem;">
+                        {% if es_gestor_o_admin %}
+                            ¿No se resolvió en línea? Aparta una visita presencial para el cliente:
+                        {% else %}
+                            ¿No se pudo solucionar en línea? Solicita la visita de un técnico a tu casa:
+                        {% endif %}
+                    </h6>
+                    <form method="post" action="{% url 'tickets:cita_create' ticket.pk %}">
+                        {% csrf_token %}
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Fecha de Visita *</label>
+                                <input type="date" name="fecha_visita" min="{{ today_iso }}" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Hora Estimada *</label>
+                                <input type="time" name="hora_visita" value="10:00" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-secondary small">Dirección de Domicilio *</label>
+                            <input type="text" name="direccion" class="form-control" placeholder="Ej: Av. Principal, Casa #14" required>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="{% if es_gestor_o_admin %}col-md-6{% else %}col-12{% endif %}">
+                                <label class="form-label text-secondary small">Teléfono de Contacto</label>
+                                <input type="text" name="telefono_contacto" class="form-control" placeholder="+58 412-0000000">
+                            </div>
+                            {% if es_gestor_o_admin %}
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Técnico que Visitará</label>
+                                <select name="tecnico_id" class="form-select">
+                                    <option value="">Asignarme a mí ({{ user.username }})</option>
+                                    {% for tec in tecnicos_disponibles %}
+                                        <option value="{{ tec.id }}">{{ tec.get_full_name|default:tec.username }} ({{ tec.especialidad|default:tec.rol }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Observaciones / Motivo</label>
+                            <textarea name="notas" rows="2" class="form-control" placeholder="Referencias de llegada o equipos a revisar..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-pt-primary btn-sm px-4 fw-bold">
+                            <i class="bi bi-calendar2-check-fill me-1"></i>
+                            {% if es_gestor_o_admin %}Confirmar y Apartar Cita{% else %}Solicitar Visita a Casa{% endif %}
+                        </button>
+                    </form>
+                </div>
+            </div>
         </div>
 
         <!-- ════ COLUMNA LATERAL ════ -->

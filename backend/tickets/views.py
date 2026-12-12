@@ -6,7 +6,8 @@ from django.contrib import messages
 from django.db.models import Count, Q
 from django.core.exceptions import PermissionDenied
 
-from .models import Ticket, Categoria, Comentario
+from django.utils import timezone
+from .models import Ticket, Categoria, Comentario, CitaTecnica
 from .forms import TicketCreateForm, GestorTicketUpdateForm, ComentarioForm
 from accounts.models import CustomUser
 
@@ -170,6 +171,12 @@ class TicketDetailView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
             comentarios = ticket.comentarios.filter(es_interno=False).select_related('autor')
 
         context['comentarios'] = comentarios
+        context['citas'] = ticket.citas.all().select_related('tecnico', 'solicitada_por')
+        context['tecnicos_disponibles'] = CustomUser.objects.filter(
+            rol__in=[CustomUser.Rol.GESTOR, CustomUser.Rol.ADMINISTRADOR],
+            is_active=True
+        )
+        context['today_iso'] = timezone.localdate().isoformat()
         context['form_comentario'] = ComentarioForm(es_gestor=es_gestor_o_admin)
         context['es_gestor_o_admin'] = es_gestor_o_admin
         if es_gestor_o_admin:
@@ -394,5 +401,114 @@ class ComentarioCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
         else:
             messages.warning(request, "El mensaje no puede estar vacío.")
 
+        return redirect('tickets:ticket_detail', pk=ticket.pk)
+
+
+class CitaCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
+    """
+    Permite a Gestores, Administradores o al usuario solicitante apartar una cita técnica a domicilio
+    cuando la incidencia no puede resolverse en línea.
+    """
+    def test_func(self):
+        ticket = get_object_or_404(Ticket, pk=self.kwargs['pk'])
+        user = self.request.user
+        return (
+            ticket.usuario_creador == user or
+            ticket.tecnico_asignado == user or
+            user.is_gestor or
+            user.is_admin_rol
+        )
+
+    def post(self, request, pk, *args, **kwargs):
+        ticket = get_object_or_404(Ticket, pk=pk)
+        user = request.user
+        es_gestor = user.is_gestor or user.is_admin_rol
+
+        fecha_str = request.POST.get('fecha_visita', '').strip()
+        hora_str = request.POST.get('hora_visita', '').strip()
+        direccion = request.POST.get('direccion', '').strip()
+        telefono = request.POST.get('telefono_contacto', '').strip()
+        notas = request.POST.get('notas', '').strip()
+        tecnico_id = request.POST.get('tecnico_id')
+
+        if not fecha_str or not hora_str or len(direccion) < 5:
+            messages.error(request, "Debe indicar fecha, hora y una dirección válida para la visita técnica.")
+            return redirect('tickets:ticket_detail', pk=ticket.pk)
+
+        tecnico = ticket.tecnico_asignado
+        if es_gestor:
+            if tecnico_id:
+                tecnico = CustomUser.objects.filter(
+                    id=tecnico_id, rol__in=[CustomUser.Rol.GESTOR, CustomUser.Rol.ADMINISTRADOR]
+                ).first() or tecnico
+            if not tecnico:
+                tecnico = user
+
+        if tecnico and not ticket.tecnico_asignado:
+            ticket.tecnico_asignado = tecnico
+        if ticket.estado == Ticket.Estado.ABIERTO:
+            ticket.estado = Ticket.Estado.EN_PROCESO
+        ticket.save()
+
+        estado_inicial = CitaTecnica.EstadoCita.CONFIRMADA if es_gestor else CitaTecnica.EstadoCita.PENDIENTE
+        cita = CitaTecnica.objects.create(
+            ticket=ticket,
+            tecnico=tecnico,
+            solicitada_por=user,
+            fecha_visita=fecha_str,
+            hora_visita=hora_str,
+            direccion=direccion,
+            telefono_contacto=telefono,
+            notas=notas,
+            estado=estado_inicial
+        )
+
+        tecnico_nombre = (tecnico.get_full_name() or tecnico.username) if tecnico else "Por asignar"
+        Comentario.objects.create(
+            ticket=ticket,
+            autor=user,
+            mensaje=(
+                f"🏠 Cita técnica a domicilio {'agendada' if es_gestor else 'solicitada'} para el "
+                f"{fecha_str} a las {hora_str}.\n"
+                f"📍 Dirección: {direccion}\n"
+                f"🔧 Técnico: {tecnico_nombre} | Estado: {cita.get_estado_display()}"
+            ),
+            es_interno=False
+        )
+        messages.success(request, "Cita técnica a domicilio registrada correctamente.")
+        return redirect('tickets:ticket_detail', pk=ticket.pk)
+
+
+class CitaUpdateEstadoView(LoginRequiredMixin, UserPassesTestMixin, View):
+    """
+    Actualiza el estado de una cita técnica presencial.
+    """
+    def test_func(self):
+        ticket = get_object_or_404(Ticket, pk=self.kwargs['pk'])
+        user = self.request.user
+        return ticket.usuario_creador == user or user.is_gestor or user.is_admin_rol
+
+    def post(self, request, pk, cita_id, *args, **kwargs):
+        ticket = get_object_or_404(Ticket, pk=pk)
+        cita = get_object_or_404(CitaTecnica, pk=cita_id, ticket=ticket)
+        nuevo_estado = request.POST.get('estado')
+        es_gestor = request.user.is_gestor or request.user.is_admin_rol
+
+        if nuevo_estado not in dict(CitaTecnica.EstadoCita.choices):
+            messages.error(request, "Estado de cita inválido.")
+            return redirect('tickets:ticket_detail', pk=ticket.pk)
+
+        if not es_gestor and nuevo_estado != CitaTecnica.EstadoCita.CANCELADA:
+            raise PermissionDenied("Solo el personal técnico puede confirmar o completar citas.")
+
+        cita.estado = nuevo_estado
+        cita.save()
+        Comentario.objects.create(
+            ticket=ticket,
+            autor=request.user,
+            mensaje=f"📅 Cita #{cita.id} actualizada a: {cita.get_estado_display()}.",
+            es_interno=False
+        )
+        messages.success(request, f"Estado de cita actualizado a '{cita.get_estado_display()}'.")
         return redirect('tickets:ticket_detail', pk=ticket.pk)
 

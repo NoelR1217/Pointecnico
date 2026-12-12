@@ -143,6 +143,10 @@ export const ticketsService = {
     return data?.results || data || []
   },
 
+  async retrieve(ticketId) {
+    return apiRequest(`/api/tickets/${ticketId}/`)
+  },
+
   async getStats() {
     return apiRequest('/api/tickets/estadisticas/')
   },
@@ -176,6 +180,20 @@ export const ticketsService = {
     return apiRequest(`/api/tickets/${ticketId}/agregar_comentario/`, {
       method: 'POST',
       body: JSON.stringify({ mensaje, es_interno: esInterno }),
+    })
+  },
+
+  async agendarCita(ticketId, payload) {
+    return apiRequest(`/api/tickets/${ticketId}/agendar_cita/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async actualizarCita(ticketId, citaId, estado) {
+    return apiRequest(`/api/tickets/${ticketId}/actualizar_cita/`, {
+      method: 'POST',
+      body: JSON.stringify({ cita_id: citaId, estado }),
     })
   },
 

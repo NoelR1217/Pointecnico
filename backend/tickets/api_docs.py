@@ -238,6 +238,32 @@ class OpenAPISchemaAPIView(APIView):
                         "responses": {"201": {"description": "Comentario registrado"}}
                     }
                 },
+                "/api/tickets/{id}/agendar_cita/": {
+                    "post": {
+                        "tags": ["Tickets - CRUD e Incidencias"],
+                        "summary": "Agendar visita técnica a domicilio (si no se resuelve en línea)",
+                        "security": [{"TokenAuth": []}, {"SessionAuth": []}],
+                        "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                        "responses": {"201": {"description": "Cita técnica programada"}}
+                    }
+                },
+                "/api/tickets/{id}/actualizar_cita/": {
+                    "post": {
+                        "tags": ["Tickets - CRUD e Incidencias"],
+                        "summary": "Actualizar estado de cita presencial (Confirmada, En Camino, Completada, Cancelada)",
+                        "security": [{"TokenAuth": []}, {"SessionAuth": []}],
+                        "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}],
+                        "responses": {"200": {"description": "Estado de cita actualizado"}}
+                    }
+                },
+                "/api/citas/": {
+                    "get": {
+                        "tags": ["Tickets - CRUD e Incidencias"],
+                        "summary": "Consultar agenda de citas técnicas a domicilio según RBAC",
+                        "security": [{"TokenAuth": []}, {"SessionAuth": []}],
+                        "responses": {"200": {"description": "Listado de citas técnicas"}}
+                    }
+                },
                 "/api/categorias/": {
                     "get": {
                         "tags": ["Categorías"],

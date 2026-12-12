@@ -13,8 +13,10 @@ from .views import (
     ComentarioCreateView,
     TicketDeleteView,
     TicketBulkDeleteView,
+    CitaCreateView,
+    CitaUpdateEstadoView,
 )
-from .api_views import TicketViewSet, CategoriaViewSet
+from .api_views import TicketViewSet, CategoriaViewSet, CitaTecnicaViewSet
 from .api_docs import OpenAPISchemaAPIView, SwaggerUIView
 
 app_name = 'tickets'
@@ -23,6 +25,7 @@ app_name = 'tickets'
 api_router = DefaultRouter()
 api_router.register(r'tickets', TicketViewSet, basename='api_ticket')
 api_router.register(r'categorias', CategoriaViewSet, basename='api_categoria')
+api_router.register(r'citas', CitaTecnicaViewSet, basename='api_cita')
 
 urlpatterns = [
     # 1. Rutas Públicas (Rol: VISITANTE)
@@ -39,6 +42,8 @@ urlpatterns = [
     # 4. Detalle y Comunicación de Incidencias (Compartido según permisos)
     path('tickets/<int:pk>/', TicketDetailView.as_view(), name='ticket_detail'),
     path('tickets/<int:pk>/comentar/', ComentarioCreateView.as_view(), name='comentario_create'),
+    path('tickets/<int:pk>/agendar-cita/', CitaCreateView.as_view(), name='cita_create'),
+    path('tickets/<int:pk>/citas/<int:cita_id>/estado/', CitaUpdateEstadoView.as_view(), name='cita_update_estado'),
 
     # 5. Panel de Control de Soporte y Operaciones de Técnico (Rol: GESTOR)
     path('gestor/panel/', GestorDashboardView.as_view(), name='gestor_dashboard'),

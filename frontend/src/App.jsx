@@ -9,7 +9,7 @@ import CreateTicketModal from './components/CreateTicketModal'
 import TicketDetailModal from './components/TicketDetailModal'
 
 function App() {
-  const { checkingAuth, isAuthenticated, isGestorOrAdmin } = useAuth()
+  const { user, checkingAuth, isAuthenticated, isGestorOrAdmin } = useAuth()
 
   const [tickets, setTickets] = useState([])
   const [categorias, setCategorias] = useState([])
@@ -81,6 +81,34 @@ function App() {
       if (ticketDetalle?.id === ticketId) setTicketDetalle(updated)
       const statsData = await ticketsService.getStats()
       setStats(statsData)
+    } catch (err) {
+      setApiError(err.message)
+    }
+  }
+
+  const handleRefreshTicket = useCallback(async (ticketId) => {
+    try {
+      const updated = await ticketsService.retrieve(ticketId)
+      setTickets((prev) => prev.map((t) => (t.id === ticketId ? updated : t)))
+      setTicketDetalle((prev) => (prev && prev.id === ticketId ? updated : prev))
+    } catch (err) {
+      // Silenciar errores transitorios del sondeo en segundo plano
+    }
+  }, [])
+
+  const handleScheduleCita = async (ticketId, payload) => {
+    const updated = await ticketsService.agendarCita(ticketId, payload)
+    setTickets((prev) => prev.map((t) => (t.id === ticketId ? updated : t)))
+    setTicketDetalle(updated)
+    const statsData = await ticketsService.getStats()
+    setStats(statsData)
+  }
+
+  const handleUpdateCitaStatus = async (ticketId, citaId, estado) => {
+    try {
+      const updated = await ticketsService.actualizarCita(ticketId, citaId, estado)
+      setTickets((prev) => prev.map((t) => (t.id === ticketId ? updated : t)))
+      setTicketDetalle(updated)
     } catch (err) {
       setApiError(err.message)
     }
@@ -311,10 +339,14 @@ function App() {
       {ticketDetalle && (
         <TicketDetailModal
           ticket={ticketDetalle}
+          currentUser={user}
           isGestorOrAdmin={isGestorOrAdmin}
           onClose={() => setTicketDetalle(null)}
+          onRefreshTicket={handleRefreshTicket}
           onAddComment={handleAgregarComentario}
           onChangeState={handleCambiarEstado}
+          onScheduleCita={handleScheduleCita}
+          onUpdateCitaStatus={handleUpdateCitaStatus}
         />
       )}
 

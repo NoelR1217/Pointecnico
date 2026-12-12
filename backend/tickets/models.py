@@ -156,3 +156,72 @@ class Comentario(models.Model):
         tipo = " [INTERNO]" if self.es_interno else ""
         return f"Comentario #{self.id} en #{self.ticket.id} por {self.autor.username}{tipo}"
 
+
+class CitaTecnica(models.Model):
+    """
+    Cita presencial / visita técnica a domicilio cuando una incidencia no puede resolverse en línea.
+    """
+
+    class EstadoCita(models.TextChoices):
+        PENDIENTE = 'PENDIENTE', 'Pendiente de Confirmación'
+        CONFIRMADA = 'CONFIRMADA', 'Confirmada'
+        EN_CAMINO = 'EN_CAMINO', 'Técnico en Camino'
+        COMPLETADA = 'COMPLETADA', 'Visita Completada'
+        CANCELADA = 'CANCELADA', 'Cancelada'
+
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.CASCADE,
+        related_name='citas',
+        verbose_name='Ticket Asociado'
+    )
+    tecnico = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='citas_tecnicas',
+        verbose_name='Técnico Asignado',
+        limit_choices_to={'rol__in': ['GESTOR', 'ADMINISTRADOR']}
+    )
+    solicitada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='citas_solicitadas',
+        verbose_name='Agendada / Solicitada por'
+    )
+    fecha_visita = models.DateField(verbose_name='Fecha de la Visita')
+    hora_visita = models.TimeField(verbose_name='Hora Estimada')
+    direccion = models.CharField(
+        max_length=255,
+        verbose_name='Dirección de Domicilio'
+    )
+    telefono_contacto = models.CharField(
+        max_length=30,
+        blank=True,
+        verbose_name='Teléfono de Contacto'
+    )
+    notas = models.TextField(
+        blank=True,
+        verbose_name='Motivo / Indicaciones de Llegada'
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=EstadoCita.choices,
+        default=EstadoCita.CONFIRMADA,
+        verbose_name='Estado de la Cita'
+    )
+    fecha_creacion = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Fecha de Registro'
+    )
+
+    class Meta:
+        verbose_name = 'Cita Técnica a Domicilio'
+        verbose_name_plural = 'Citas Técnicas a Domicilio'
+        ordering = ['-fecha_visita', '-hora_visita']
+
+    def __str__(self):
+        return f"Cita #{self.id} - Ticket #{self.ticket.id:04d} ({self.fecha_visita} {self.hora_visita})"
+
+
